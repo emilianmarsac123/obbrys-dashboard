@@ -1,35 +1,16 @@
 // Logger centralisé (winston), copié et adapté de obbrys-outil/utils/logger.js.
 //
-// Différence avec l'original : en environnement Netlify (fonctions
-// serverless), on n'écrit PAS de fichiers de logs — le système de fichiers
-// des fonctions est éphémère (recréé à chaque invocation) et Netlify capture
-// déjà la sortie console dans son interface de logs. On garde donc
-// uniquement le transport Console, activé dès que la variable d'environnement
-// NETLIFY est présente (posée automatiquement par Netlify, en local via
-// `netlify dev` comme en production).
+// Différence avec l'original : ce logger n'écrit JAMAIS de fichier sur le
+// disque — uniquement la console. Deux raisons :
+//   1. Le système de fichiers des Netlify Functions en production est en
+//      lecture seule (sauf /tmp) — une tentative d'écriture fait planter la
+//      fonction avec une erreur 502 ("ENOENT: no such file or directory,
+//      mkdir '/var/logs'"), confirmé en test réel.
+//   2. Netlify capture déjà toute la sortie console dans son interface de
+//      logs (onglet "Functions" du site) — un fichier local n'apporterait
+//      rien de plus, y compris en développement local avec `netlify dev`.
 
 const winston = require('winston');
-const path = require('path');
-
-const enSurNetlify = Boolean(process.env.NETLIFY);
-
-const transports = [
-  new winston.transports.Console({
-    format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
-  }),
-];
-
-if (!enSurNetlify) {
-  transports.push(
-    new winston.transports.File({
-      filename: path.join(__dirname, '..', '..', '..', 'logs', 'error.log'),
-      level: 'error',
-    }),
-    new winston.transports.File({
-      filename: path.join(__dirname, '..', '..', '..', 'logs', 'combined.log'),
-    })
-  );
-}
 
 const logger = winston.createLogger({
   level: 'info',
@@ -40,7 +21,11 @@ const logger = winston.createLogger({
       return `${timestamp} [${level.toUpperCase()}] ${stack || message}`;
     })
   ),
-  transports,
+  transports: [
+    new winston.transports.Console({
+      format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
+    }),
+  ],
 });
 
 module.exports = logger;
